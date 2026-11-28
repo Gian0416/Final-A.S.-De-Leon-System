@@ -4,8 +4,6 @@ import OwnerLayout  from '../../components/OwnerLayout'
 import OwnerMessage from '../../components/OwnerMessage'
 import OwnerPill    from '../../components/OwnerPill'
 
-// Calls the backend and returns the parsed JSON. Throws an Error with the
-// server's message when the request fails.
 async function api(url, { method = 'GET', body } = {}) {
     const res = await fetch(url, {
         method,
@@ -26,19 +24,14 @@ function dateKey(d) {
     return `${d.getFullYear()}-${mm}-${dd}`
 }
 
-// Today's date as 2026-10-19 (local time).
-function todayKey() {
-    return dateKey(new Date())
-}
+function todayKey() { return dateKey(new Date()) }
 
-// Turns a date from the backend (ISO text or Date) into 2026-10-19 (local time).
 function toDateKey(value) {
     if (!value) return ''
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
     return dateKey(new Date(value))
 }
 
-// Turns a date/time from the backend into '7:58 AM'. Empty values show a dash.
 function formatClock(value) {
     if (!value) return '—'
     const d = new Date(value)
@@ -55,19 +48,16 @@ const MODES = [
 ]
 
 export default function ScanAttendance() {
-    const [mode, setMode]         = useState('auto')   // auto, in, or out
-    const [msg, setMsg]           = useState(null)
-    const [last, setLast]         = useState(null)     // last recorded scan (for the card and Undo)
-    const [events, setEvents]     = useState([])       // today's time ins and time outs
-    const [showId, setShowId]     = useState(false)
-    const [code, setCode]         = useState('')
+    const [mode, setMode]     = useState('auto')
+    const [msg, setMsg]       = useState(null)
+    const [last, setLast]     = useState(null)
+    const [events, setEvents] = useState([])
 
     const modeRef       = useRef('auto')
-    const lastResultRef = useRef(null)   // the last QR text that was read
-    const lastTimeRef   = useRef(0)      // when it was last seen
-    const recordRef     = useRef(null)   // always points to the newest recordScan
+    const lastResultRef = useRef(null)
+    const lastTimeRef   = useRef(0)
+    const recordRef     = useRef(null)
 
-    // Lists every time in and time out recorded today, newest first.
     const loadToday = useCallback(async () => {
         try {
             const res = await api('/api/attendance')
@@ -84,7 +74,6 @@ export default function ScanAttendance() {
         }
     }, [])
 
-    // Sends the QR text (or typed ID) to the backend, which records the time in or time out.
     async function recordScan(scanCode) {
         try {
             const res = await api('/api/attendance-scan', {
@@ -100,26 +89,10 @@ export default function ScanAttendance() {
     }
 
     useEffect(() => { recordRef.current = recordScan })
-
     useEffect(() => { loadToday() }, [loadToday])
 
-    // Start the camera scanner.
     useEffect(() => {
         let scanner = null
-
-        function onScanSuccess(decodedText) {
-            // The camera reads the same code many times a second. While it stays in view
-            // (and for 3 seconds after), it counts as one scan.
-            const now = Date.now()
-            const sameCode = decodedText === lastResultRef.current && now - lastTimeRef.current < 3000
-            lastResultRef.current = decodedText
-            lastTimeRef.current   = now
-            if (sameCode) return
-
-            recordRef.current(decodedText)
-        }
-
-        // Created on the next tick so React StrictMode's double mount doesn't start two cameras.
         const timer = setTimeout(() => {
             const el = document.getElementById('qr-reader')
             if (!el) return
@@ -128,9 +101,15 @@ export default function ScanAttendance() {
                 { fps: 10, qrbox: 250, showTorchButtonIfSupported: true },
                 false
             )
-            scanner.render(onScanSuccess, () => {})
+            scanner.render(decodedText => {
+                const now = Date.now()
+                const sameCode = decodedText === lastResultRef.current && now - lastTimeRef.current < 3000
+                lastResultRef.current = decodedText
+                lastTimeRef.current   = now
+                if (sameCode) return
+                recordRef.current(decodedText)
+            }, () => {})
         }, 300)
-
         return () => {
             clearTimeout(timer)
             if (scanner) scanner.clear().catch(() => {})
@@ -142,33 +121,8 @@ export default function ScanAttendance() {
         setMode(key)
     }
 
-    // Undo the last recorded scan.
-    async function handleUndo() {
-        if (!last) return
-        try {
-            await api('/api/attendance-scan/undo', {
-                method: 'POST',
-                body:   { user_id: last.employee.id, type: last.type }
-            })
-            setLast(null)
-            setMsg({ text: 'Last scan undone.', ok: true })
-            loadToday()
-        } catch (err) {
-            setMsg({ text: err.message, ok: false })
-        }
-    }
-
-    // Type the employee ID when the camera cannot be used.
-    function handleIdSubmit(e) {
-        e.preventDefault()
-        const value = code.trim()
-        if (!value) return setMsg({ text: 'Enter the employee ID.', ok: false })
-        recordScan(value)
-        setCode('')
-    }
-
     return (
-        <OwnerLayout active="attendance">
+        <OwnerLayout active="scan-attendance">
             <h1>Scan attendance</h1>
             <p className="em-sub">Scan an employee's QR code to record their time in or time out</p>
             <OwnerMessage msg={msg} />
@@ -191,23 +145,10 @@ export default function ScanAttendance() {
                             ))}
                         </div>
                     </div>
-
                     <div id="qr-reader"></div>
-                    <p className="em-muted">Point the camera at the employee's QR code and hold it inside the frame. It records automatically.</p>
-
-                    <button type="button" className="em-light" onClick={() => setShowId(v => !v)}>
-                        Enter ID instead
-                    </button>
-                    {showId && (
-                        <form onSubmit={handleIdSubmit}>
-                            <label htmlFor="employee_code">Employee ID</label>
-                            <div className="em-row">
-                                <input id="employee_code" name="employee_code" autoFocus
-                                       value={code} onChange={e => setCode(e.target.value)} />
-                                <button>Record</button>
-                            </div>
-                        </form>
-                    )}
+                    <p className="em-muted">
+                        Point the camera at the employee's QR code and hold it inside the frame. It records automatically.
+                    </p>
                 </div>
 
                 <div style={{ flex: 1 }}>
@@ -238,7 +179,6 @@ export default function ScanAttendance() {
                                             : `${Number(last.hours).toFixed(1)} hours`}
                                     </strong>
                                 </p>
-                                <button type="button" className="em-light" onClick={handleUndo}>Undo</button>
                             </div>
                         )}
                     </div>
@@ -246,17 +186,15 @@ export default function ScanAttendance() {
                     {/* Scanned today */}
                     <div className="em-card">
                         <h2>Scanned today</h2>
-                        <div>
-                            {events.length === 0 ? (
-                                <p className="em-muted">No scans yet today.</p>
-                            ) : events.map(ev => (
-                                <div className="em-event" key={ev.id}>
-                                    <span>{ev.name}</span>
-                                    <OwnerPill color={ev.type === 'Time in' ? 'green' : 'grey'}>{ev.type}</OwnerPill>
-                                    <strong>{formatClock(ev.time)}</strong>
-                                </div>
-                            ))}
-                        </div>
+                        {events.length === 0 ? (
+                            <p className="em-muted">No scans yet today.</p>
+                        ) : events.map(ev => (
+                            <div className="em-event" key={ev.id}>
+                                <span>{ev.name}</span>
+                                <OwnerPill color={ev.type === 'Time in' ? 'green' : 'grey'}>{ev.type}</OwnerPill>
+                                <strong>{formatClock(ev.time)}</strong>
+                            </div>
+                        ))}
                     </div>
                 </div>
             </div>
