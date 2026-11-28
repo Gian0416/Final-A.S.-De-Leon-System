@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link }        from 'react-router-dom'
 import OwnerLayout     from '../../components/OwnerLayout'
 import OwnerMessage    from '../../components/OwnerMessage'
+import OwnerPill       from '../../components/OwnerPill'
+import OwnerStatCard   from '../../components/OwnerStatCard'
 
 async function api(url, { method = 'GET', body } = {}) {
     const res = await fetch(url, {
@@ -44,6 +46,13 @@ function hoursBetween(timeIn, timeOut) {
     if (!timeIn || !timeOut) return 0
     const minutes = (new Date(timeOut) - new Date(timeIn)) / 60000
     return Math.round(minutes / 6) / 10
+}
+
+// Status color mapping for OwnerPill
+const PILL = {
+    'On time': 'green',
+    'Late':    'amber',
+    'Absent':  'red'
 }
 
 export default function Attendance() {
@@ -92,6 +101,12 @@ export default function Attendance() {
             })
     }, [employees, records, date, search])
 
+    // Summary counts
+    const present  = rows.filter(r => r.time_in).length
+    const late     = rows.filter(r => r.status === 'Late').length
+    const notIn    = rows.filter(r => r.status === 'Absent').length
+    const timedOut = rows.filter(r => r.time_out).length
+
     return (
         <OwnerLayout active="attendance">
             <div className="em-top">
@@ -107,6 +122,14 @@ export default function Attendance() {
             </div>
 
             <OwnerMessage msg={msg} />
+
+            {/* Summary stat cards */}
+            <div className="em-stats">
+                <OwnerStatCard label="Present today" value={present}  sub={`of ${rows.length} employees`} />
+                <OwnerStatCard label="Late"          value={late}     sub="after 8:00 AM" />
+                <OwnerStatCard label="Not yet in"    value={notIn}    sub="no scan so far" />
+                <OwnerStatCard label="Timed out"     value={timedOut} sub="finished for the day" />
+            </div>
 
             <div className="em-card">
                 <h2>Daily attendance</h2>
@@ -138,7 +161,7 @@ export default function Attendance() {
                                 <td>{formatClock(r.time_in)}</td>
                                 <td>{formatClock(r.time_out)}</td>
                                 <td>{r.hours.toFixed(1)}</td>
-                                <td>{r.status}</td>
+                                <td><OwnerPill color={PILL[r.status]}>{r.status}</OwnerPill></td>
                             </tr>
                         ))}
                     </tbody>
