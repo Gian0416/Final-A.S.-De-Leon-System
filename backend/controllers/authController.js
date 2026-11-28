@@ -56,11 +56,11 @@ export const login = async (req, res) => {
             return res.status(401).json({ success: false, message: 'Invalid credentials.' });
         }
 
-        // Owner and customer login — not available yet
-        if (matchedUser.role === 'owner' || matchedUser.role === 'customer') {
+        // Customer login — not available yet
+        if (matchedUser.role === 'customer') {
             return res.status(403).json({
                 success: false,
-                message: 'The owner and customer portal is not yet available.'
+                message: 'The customer portal is not yet available.'
             });
         }
 
