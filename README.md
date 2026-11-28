@@ -1,4 +1,4 @@
-# A.S. De Leon — Order Management and Payroll System
+# A.S. De Leon Glass and Aluminum Fabrication Order Management and Payroll System
 
 Glass and Aluminum Fabrication System for A.S. De Leon.
 
@@ -60,7 +60,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173** in your browser.
+Open **http://localhost:#####** in your browser.
 
 ## Project Structure
 
