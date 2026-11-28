@@ -87,6 +87,48 @@ export default function EmployeePayroll() {
         })
     }
 
+    async function handleSubmit(e) {
+        e.preventDefault()
+
+        const name     = form.employee_name.trim()
+        const position = form.position.trim()
+        const start    = form.week_start
+        const end      = form.week_end
+        const fail     = text => setMsg({ text, ok: false })
+
+        if (!form.employee_id)           return fail('Select an employee from the list.')
+        if (!name)                       return fail('Enter the employee name.')
+        if (!position)                   return fail('Enter the position.')
+        if (!start || !end)              return fail('Enter the week starting and week ending dates.')
+        if (end < start)                 return fail('The week ending date cannot be before the week starting date.')
+        if (!(hours > 0))                return fail('Work hours must be more than 0.')
+        if (hoursLate < 0 || daysAbsent < 0 || wrongProject < 0)
+                                         return fail('Deductions cannot be negative.')
+        if (totalDeductions > gross)     return fail('Deductions are larger than the gross wage.')
+
+        try {
+            await api('/api/payroll-records', {
+                method: 'POST',
+                body: {
+                    employee_id:   Number(form.employee_id),
+                    employee_name: name,
+                    position,
+                    week_start:    start,
+                    week_end:      end,
+                    hours,
+                    rate:          HOURLY_RATE,
+                    late:          lateDeduction,
+                    absence:       absenceDeduction,
+                    wrong_project: wrongProject
+                }
+            })
+            setMsg({ text: 'Payroll record saved.', ok: true })
+            setForm(EMPTY_FORM)
+        } catch (err) {
+            fail(err.message)
+        }
+    }
+
     return (
         <OwnerLayout active="employee-payroll">
             <div className="em-top">
@@ -98,7 +140,7 @@ export default function EmployeePayroll() {
 
             <OwnerMessage msg={msg} />
 
-            <form id="payrollForm" className="em-row em-no-print">
+            <form id="payrollForm" className="em-row em-no-print" onSubmit={handleSubmit}>
 
                 {/* Payroll entry */}
                 <div className="em-card" style={{ flex: 2 }}>
@@ -172,6 +214,7 @@ export default function EmployeePayroll() {
                         <p><span>Total deductions</span><span>− {peso(totalDeductions)}</span></p>
                         <p className="em-net"><span>Net wage</span><span>{peso(netWage)}</span></p>
                     </div>
+                    <button className="em-full">Save payroll record</button>
                 </div>
             </form>
         </OwnerLayout>
