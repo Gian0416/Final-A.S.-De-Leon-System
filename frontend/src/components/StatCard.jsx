@@ -1,2 +1,9 @@
-// placeholder — implemented in PR 4.2.2
-export default function StatCard() { return null }
+export default function StatCard({ label, value, sub }) {
+    return (
+        <article className="stat">
+            <p className="stat-label">{label}</p>
+            <p className="stat-value">{value}</p>
+            {sub && <p className="stat-sub">{sub}</p>}
+        </article>
+    )
+}
