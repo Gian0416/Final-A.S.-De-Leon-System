@@ -8,7 +8,7 @@ import '../../styles/employee.css'
 
 // ============================================================
 // Deduction — 4.3.1: fetch deduction records from backend
-//             4.3.2: weekly summary display (next PR)
+//             4.3.2: weekly summary stats, rates note, daily records table
 // ============================================================
 
 function dateKey(d) {
@@ -81,9 +81,16 @@ export default function Deduction() {
                 if (cancelled) return
 
                 if (!res.ok || !data.success) {
-                    setError(data.message || 'Could not load your deductions.')
-                    setSummary(null)
-                    setDays([])
+                    // 404 means no payroll data for this week — not an error, just empty
+                    if (res.status === 404) {
+                        setSummary(null)
+                        setDays([])
+                        setError('')
+                    } else {
+                        setError(data.message || 'Could not load your deductions.')
+                        setSummary(null)
+                        setDays([])
+                    }
                     return
                 }
 
@@ -161,7 +168,7 @@ export default function Deduction() {
                     {error   && <p className="alert show" role="alert">{error}</p>}
                     {loading && !error && <p style={{ color: '#66718c', fontSize: 14 }}>Loading…</p>}
 
-                    {/* Summary stats and rates — implemented in 4.3.2 */}
+                    {/* Weekly deduction summary — 4.3.2 */}
                     {summary && (
                         <>
                             <section className="stats" aria-label="Weekly deductions">
@@ -176,6 +183,12 @@ export default function Deduction() {
                                 </p>
                             )}
                         </>
+                    )}
+
+                    {!loading && !error && !summary && (
+                        <p style={{ color: '#66718c', fontSize: 14, marginBottom: 16 }}>
+                            No deduction records for this week.
+                        </p>
                     )}
 
                     <article className="panel">
