@@ -7,21 +7,24 @@ import {
     updateEmployee,
     deleteEmployee
 } from '../controllers/employeeController.js';
+import {
+    setPin,
+    verifyPin,
+    pinStatus
+} from '../controllers/pinController.js';
 
 const router = express.Router();
 
-// NOTE: /my-today must come before /:id so it is not treated as an id param
-router.get('/my-today', getMyToday);
+// NOTE: named routes must come before /:id
+router.get('/my-today',    getMyToday);
+router.get('/pin-status',  pinStatus);
+router.post('/set-pin',    setPin);
+router.post('/verify-pin', verifyPin);
 
-// GET  /api/employee
-router.get('/',     getAllEmployees);
-// GET  /api/employee/:id
-router.get('/:id',  getEmployeeById);
-// POST /api/employee
-router.post('/',    createEmployee);
-// PUT  /api/employee/:id
-router.put('/:id',  updateEmployee);
-// DELETE /api/employee/:id
+router.get('/',      getAllEmployees);
+router.get('/:id',   getEmployeeById);
+router.post('/',     createEmployee);
+router.put('/:id',   updateEmployee);
 router.delete('/:id', deleteEmployee);
 
 export default router;

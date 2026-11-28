@@ -1,57 +1,49 @@
-import { useState, useEffect } from 'react'
-import { useNavigate }         from 'react-router-dom'
-import EmployeeSidebar         from '../../components/EmployeeSidebar'
-import StatusBadge             from '../../components/StatusBadge'
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate }                 from 'react-router-dom'
+import EmployeeSidebar                 from '../../components/EmployeeSidebar'
+import StatusBadge                     from '../../components/StatusBadge'
 import '../../styles/employee.css'
 
-// ============================================================
-// QrCode — 4.1.1: fetch employee info + today's attendance
-//          4.1.2: QR display, PIN gate, EmployeeSidebar (next PR)
-// ============================================================
 export default function QrCode() {
-    const [user, setUser]     = useState(null)   // session user
-    const [data, setData]     = useState(null)   // { employee, today }
-    const [error, setError]   = useState('')
-    const [loading, setLoading] = useState(true)
-    const navigate            = useNavigate()
+    const [user, setUser]   = useState(null)
+    const [data, setData]   = useState(null)
+    const [error, setError] = useState('')
+    const qrBoxRef          = useRef(null)
+    const navigate          = useNavigate()
 
     useEffect(() => {
         let cancelled = false
 
         async function load() {
             try {
-                // 1. Verify session — must be an employee
+                // 1. Verify session
                 const meRes  = await fetch('/api/auth/me', { credentials: 'include' })
                 const meData = await meRes.json().catch(() => ({}))
-
                 if (cancelled) return
-
                 if (!meRes.ok || !meData.user || meData.user.role !== 'employee') {
                     navigate('/login')
                     return
                 }
                 setUser(meData.user)
 
-                // 2. Fetch employee info and today's attendance
+                // 2. PIN gate — set-pin if no PIN, verify-pin if not verified this session
+                const pinRes  = await fetch('/api/employee/pin-status', { credentials: 'include' })
+                const pinData = await pinRes.json().catch(() => ({}))
+                if (cancelled) return
+                if (!pinData.hasPin)      { navigate('/employee/set-pin');    return }
+                if (!pinData.pinVerified) { navigate('/employee/verify-pin'); return }
+
+                // 3. Load employee info and today's attendance
                 const res  = await fetch('/api/employee/my-today', { credentials: 'include' })
                 const json = await res.json().catch(() => ({}))
-
                 if (cancelled) return
-
                 if (!res.ok || !json.success) {
-                    setError(json.message || 'Could not load your information.')
+                    setError(json.message || 'Could not load your QR code.')
                     return
                 }
-
-                // 3. Prepare data for display (QR rendering handled in 4.1.2)
-                setData({
-                    employee: json.employee,  // { full_name, employee_code, position, status }
-                    today:    json.today      // { date_label, time_in, time_out, status }
-                })
+                setData(json)
             } catch {
                 if (!cancelled) setError('Cannot reach the server. Please check if the backend is running.')
-            } finally {
-                if (!cancelled) setLoading(false)
             }
         }
 
@@ -59,13 +51,45 @@ export default function QrCode() {
         return () => { cancelled = true }
     }, [navigate])
 
+    // Build and render QR code once data is ready
+    useEffect(() => {
+        if (!data || !qrBoxRef.current) return
+
+        const empCode = data.employee?.employee_code
+        const box     = qrBoxRef.current
+        box.innerHTML = ''
+
+        if (!empCode) {
+            box.textContent = 'You have no ID code yet. Please ask the owner.'
+            return
+        }
+
+        const script   = document.createElement('script')
+        script.src     = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'
+        script.onload  = () => {
+            box.innerHTML = ''
+            new window.QRCode(box, {
+                text:         empCode,
+                width:        256,
+                height:       256,
+                correctLevel: window.QRCode.CorrectLevel.M
+            })
+        }
+        script.onerror = () => {
+            box.textContent = 'The QR library could not load. Check your internet connection and refresh.'
+        }
+        document.body.appendChild(script)
+        return () => {
+            if (document.body.contains(script)) document.body.removeChild(script)
+        }
+    }, [data])
+
     const emp   = data?.employee || {}
     const today = data?.today    || {}
 
     return (
         <div className="layout-portal">
             <div className="portal">
-                {/* EmployeeSidebar — implemented in 4.1.2 */}
                 <EmployeeSidebar userName={user?.full_name} activePage="qr" />
 
                 <main className="content">
@@ -76,35 +100,49 @@ export default function QrCode() {
 
                     {error && <p className="alert show" role="alert">{error}</p>}
 
-                    {loading && !error && (
-                        <p style={{ color: '#66718c', fontSize: 14 }}>Loading…</p>
-                    )}
-
                     {data && (
                         <div className="qr-layout">
-                            {/* QR code box — rendered in 4.1.2 */}
-                            <article className="panel qr-panel">
-                                <header className="panel-head">
-                                    <h2>Your attendance QR</h2>
-                                    {/* StatusBadge — implemented in 4.1.2 */}
-                                    <StatusBadge status={emp.status} />
-                                </header>
+                            <div className="qr-top-row">
+                                <article className="panel qr-panel">
+                                    <header className="panel-head">
+                                        <h2>Your attendance QR</h2>
+                                        {emp.status !== 'active'
+                                            ? <span className="badge badge-absent">Suspended</span>
+                                            : <span className="badge badge-ok">Active</span>
+                                        }
+                                    </header>
+                                    <div className="qr-box-large" ref={qrBoxRef}>Loading...</div>
+                                    <p className="qr-name">{emp.full_name}</p>
+                                    <p className="qr-meta">
+                                        {[emp.position, emp.employee_code ? 'ID ' + emp.employee_code : null]
+                                            .filter(Boolean).join(' · ')}
+                                    </p>
+                                    <p className="qr-note">This code is yours only. Do not share it with others.</p>
+                                </article>
 
-                                <div className="qr-box-large">
-                                    <span style={{ color: '#66718c', fontSize: 13 }}>
-                                        QR code display — coming in 4.1.2
-                                    </span>
-                                </div>
+                                <article className="panel">
+                                    <h2>How it works</h2>
+                                    <ol className="steps">
+                                        <li>
+                                            <strong>Show your QR code</strong>
+                                            <span>Open this page and show it to the owner.</span>
+                                        </li>
+                                        <li>
+                                            <strong>Owner scans it</strong>
+                                            <span>The owner scans the code with the camera.</span>
+                                        </li>
+                                        <li>
+                                            <strong>It is recorded</strong>
+                                            <span>The first scan of the day is time in, the next is time out.</span>
+                                        </li>
+                                        <li>
+                                            <strong>Check your attendance</strong>
+                                            <span>See your time in and time out in the Today section below.</span>
+                                        </li>
+                                    </ol>
+                                </article>
+                            </div>
 
-                                <p className="qr-name">{emp.full_name}</p>
-                                <p className="qr-meta">
-                                    {[emp.position, emp.employee_code ? 'ID ' + emp.employee_code : null]
-                                        .filter(Boolean).join(' · ')}
-                                </p>
-                                <p className="qr-note">This code is yours only. Do not share it with others.</p>
-                            </article>
-
-                            {/* Today's attendance */}
                             <article className="panel">
                                 <header className="panel-head">
                                     <h2>Today</h2>
@@ -119,7 +157,10 @@ export default function QrCode() {
                                     <section className="time-box">
                                         <h3>Time out</h3>
                                         <p className="time-value">{today.time_out || '—'}</p>
-                                        <StatusBadge status={today.time_out ? 'recorded' : 'pending'} />
+                                        {today.time_out
+                                            ? <span className="badge badge-ok">Recorded</span>
+                                            : <StatusBadge status="pending" />
+                                        }
                                     </section>
                                 </div>
                             </article>
