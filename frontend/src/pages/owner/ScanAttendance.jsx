@@ -52,6 +52,8 @@ export default function ScanAttendance() {
     const [msg, setMsg]       = useState(null)
     const [last, setLast]     = useState(null)
     const [events, setEvents] = useState([])
+    const [showId, setShowId] = useState(false)
+    const [code, setCode]     = useState('')
 
     const modeRef       = useRef('auto')
     const lastResultRef = useRef(null)
@@ -121,6 +123,31 @@ export default function ScanAttendance() {
         setMode(key)
     }
 
+    // Undo the last recorded scan
+    async function handleUndo() {
+        if (!last) return
+        try {
+            await api('/api/attendance-scan/undo', {
+                method: 'POST',
+                body:   { user_id: last.employee.id, type: last.type }
+            })
+            setLast(null)
+            setMsg({ text: 'Last scan undone.', ok: true })
+            loadToday()
+        } catch (err) {
+            setMsg({ text: err.message, ok: false })
+        }
+    }
+
+    // Record by manually typed employee ID
+    function handleIdSubmit(e) {
+        e.preventDefault()
+        const value = code.trim()
+        if (!value) return setMsg({ text: 'Enter the employee ID.', ok: false })
+        recordScan(value)
+        setCode('')
+    }
+
     return (
         <OwnerLayout active="scan-attendance">
             <h1>Scan attendance</h1>
@@ -149,6 +176,26 @@ export default function ScanAttendance() {
                     <p className="em-muted">
                         Point the camera at the employee's QR code and hold it inside the frame. It records automatically.
                     </p>
+
+                    {/* Manual ID entry */}
+                    <button type="button" className="em-light" onClick={() => setShowId(v => !v)}>
+                        Enter ID instead
+                    </button>
+                    {showId && (
+                        <form onSubmit={handleIdSubmit}>
+                            <label htmlFor="employee_code">Employee ID</label>
+                            <div className="em-row">
+                                <input
+                                    id="employee_code"
+                                    name="employee_code"
+                                    autoFocus
+                                    value={code}
+                                    onChange={e => setCode(e.target.value)}
+                                />
+                                <button>Record</button>
+                            </div>
+                        </form>
+                    )}
                 </div>
 
                 <div style={{ flex: 1 }}>
@@ -179,6 +226,10 @@ export default function ScanAttendance() {
                                             : `${Number(last.hours).toFixed(1)} hours`}
                                     </strong>
                                 </p>
+                                {/* Undo button */}
+                                <button type="button" className="em-light" onClick={handleUndo}>
+                                    Undo
+                                </button>
                             </div>
                         )}
                     </div>
