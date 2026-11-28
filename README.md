@@ -18,8 +18,8 @@ mysql -u root -p < database/schema.sql
 
 This creates the `asdeleon` database with all tables and demo data.  
 Demo employee credentials:
-- Username: `jane.doe` — Password: `jane1234` (has PIN set)
-- Username: `juan.delacruz` — Password: `juan1234`
+- Username: `jane.doe` — Password: `****123GO!` (has PIN set)
+- Username: `juan.delacruz` — Password: `**********Juan_na_mahal_na_mahal_ka`
 
 ### 2. Configure the backend
 
